@@ -19,7 +19,7 @@ struct {
     int pos;              // cursor
 } openInfo;
 
-//below is the given code for disk sectors (?)
+//below is the given code for disk sectors 
 /*The first structure represents a directory sector. 
 The second represents a sector containing the contents 
 of a regular file. The sector array must be declared 
@@ -67,6 +67,8 @@ void buildList(void){
         freeList = n;
     }
 }
+
+
 
 //remove a blocks from EMPTY when it's being used
 int Remove(void){
@@ -227,11 +229,9 @@ void listFiles(void)
     printf("----  --------  ----  ------------\n");
 
     for (int i = 0; i < ENTRIES_PER_DIR; i++) {
-
         if (disk[0].directory.dir[i].type != 'F') {
-            printf("%-4c  %-8s  %-4d  %d\n",
-                   disk[0].directory.dir[i].type, disk[0].directory.dir[i].name,
-                   disk[0].directory.dir[i].size, disk[0].directory.dir[i].link);
+            printf("%-4c  %-8s  %-4d  %d\n", disk[0].directory.dir[i].type, disk[0].directory.dir[i].name,
+                disk[0].directory.dir[i].size, disk[0].directory.dir[i].link);
             found = 1;
         }
     }
@@ -247,20 +247,160 @@ void Root(){
 
 }
 
-void openFile(){
+void openFile(const char name[], char mode) {
+    if (openInfo.isOpen) {
+        printf("a file is already open. close that one first.\n");
+        return;
+    }
 
-}
-
-void closeFile(){
-
-}
-
-void readFile(){
     
+    int index = findDirectoryEntry(name);
+
+    if (index == -1) {
+        printf("Error: file not found.\n");
+        return;
+    }
+    if (mode != 'I' && mode != 'O' && mode != 'U') {
+        printf("mode must be I, O, or U.\n");
+        return;
+    }
+
+    openInfo.isOpen = 1;
+    openInfo.dirSec = ROOT_DIR_SECTOR;
+    openInfo.dirIdx = index;
+    openInfo.mode = mode;
+    openInfo.pos = 0;
+
+    printf("Opened file '%s'.\n", name);
 }
 
-void writeFile(){
+void closeFile(void){
+    
 
+    if (!openInfo.isOpen) {
+        printf("No file is curently open.\n");
+        return;
+    }
+
+    openInfo.isOpen = 0;
+    openInfo.dirSec = 0;
+    openInfo.dirIdx = 0;
+    openInfo.mode = '\0';
+    openInfo.pos = 0;
+
+    printf("File closed!\n");
+
+}
+
+void readFile(int amount){
+    if (!openInfo.isOpen) {
+        printf("No file is open...\n");
+        return;
+    }
+
+    int dirIndex = openInfo.dirIdx;
+    int fileSize = disk[openInfo.dirSec].directory.dir[dirIndex].size;
+    if (openInfo.pos >= fileSize) {
+        printf("End of the file.\n");
+        return;
+    }
+
+    if (amount > fileSize - openInfo.pos) { //move w position
+        amount = fileSize - openInfo.pos;
+    }
+
+    int bytesRead = 0;
+    while (bytesRead < amount) {
+
+        int sector = disk[openInfo.dirSec].directory.dir[dirIndex].link;
+
+        int sectorNum = openInfo.pos / DATA_SIZE;
+
+        // follow the linked list to the right sector.
+        for (int i = 0; i < sectorNum; i++) {
+            sector = disk[sector].data.frwdf;
+        }
+
+        int offset = openInfo.pos % DATA_SIZE;
+        int available = DATA_SIZE - offset;
+        int amount2Read = amount - bytesRead;
+
+        if (amount2Read > available) {
+            amount2Read = available;
+        }
+
+        fwrite(&disk[sector].data.userdata[offset], sizeof(char), amount2Read, stdout);
+        openInfo.pos += amount2Read;
+        bytesRead += amount2Read;
+
+    }
+    printf("\n");
+}
+
+void writeFile(const char text[]){
+    if (!openInfo.isOpen) {
+        printf("No file is open...\n");
+        return;
+    }
+
+    if (openInfo.mode == 'I') {
+        printf("file is read-only!\n");
+        return;
+    }
+
+    int dirIndex = openInfo.dirIdx;
+    int length = strlen(text);
+    int bytesWritten = 0;
+
+    while (bytesWritten < length) {
+
+        int sector = disk[openInfo.dirSec].directory.dir[dirIndex].link;
+
+        int sectorNum = openInfo.pos / DATA_SIZE;
+
+        // follow linked list
+        for (int i = 0; i < sectorNum; i++) {
+
+            int next = disk[sector].data.frwdf;
+            // use another sector if needed
+            if (next == 0) {
+                next = Remove();
+
+                if (next == -1) {
+                    printf("disk is full\n");
+                    return;
+                }
+
+                disk[sector].data.frwdf = next;
+                disk[next].data.backf = sector;
+                disk[next].data.frwdf = 0;
+
+                memset(disk[next].data.userdata, 0, DATA_SIZE);
+            }
+
+            sector = next;
+        }
+
+        int offset = openInfo.pos % DATA_SIZE;
+        int available = DATA_SIZE - offset;
+        int amountToWrite = length - bytesWritten;
+
+        if (amountToWrite > available) {
+            amountToWrite = available;
+        }
+
+        memcpy(&disk[sector].data.userdata[offset], &text[bytesWritten], amountToWrite);
+
+        openInfo.pos += amountToWrite;
+        bytesWritten += amountToWrite;
+    }
+
+    // change file size to match
+    if (openInfo.pos >disk[openInfo.dirSec].directory.dir[dirIndex].size) {
+        disk[openInfo.dirSec].directory.dir[dirIndex].size = openInfo.pos;
+    }
+
+    printf("wrote %d bytes in file.\n", bytesWritten);
 }
 
 void seekFile(){
@@ -299,8 +439,9 @@ int main(int argc, char *argv[]) {
 
         if (strcmp(userCommand, "INFO") == 0){
             printf("Commands are:\n");
-            printf("  CREATE U \'filename\' - creates an empty regular file and adds its entry to the current directory.\n");
-            printf("  CREATE D \'filename\' - allocates and initializes a directory sector and adds an entry of type D to the current directory.\n");
+            printf("  CREATE U <filename> - creates an empty regular file and adds its entry to the current directory.\n");
+            printf("  CREATE D <filename> - allocates and initializes a directory sector and adds an entry of type D to the current directory.\n");
+            printf("  OPEN <mode> <filename> - mode can be I (read only), O (write only) or U(both)");
             // will add more stuff later
         } else if (strcmp(userCommand, "EXIT") == 0){
             destroyList();
@@ -315,11 +456,16 @@ int main(int argc, char *argv[]) {
             printf("Moving to root.\n");
             //Root()
         } else if (strcmp(userCommand, "OPEN") == 0){
-            printf("Opening file...\n");
-            //openFile()
+            char mode;
+            char fileName[9];
+            if (sscanf(userInput, "%19s %c %8s", userCommand, &mode, fileName) == 3) {
+                openFile(fileName, mode);
+            } else {
+                printf("to use: OPEN <mode> <filename>\n");
+            }
         } else if (strcmp(userCommand, "CLOSE") == 0){
             printf("Closing file...\n");
-            //closeFile()
+            closeFile();
         } else if (strcmp(userCommand, "READ") == 0){
             printf("Reading file...\n");
             //readFile()
@@ -335,6 +481,9 @@ int main(int argc, char *argv[]) {
         } else if (strcmp(userCommand, "CD") == 0){
             printf("Moving directories.\n");
             //changeDir()
+        } else if (strcmp(userCommand, "LIST") == 0){
+            printf("Listing files...\n");
+            listFiles;
         }
          else {
             printf("Please enter a valid command. (Case sensitive)\n");
