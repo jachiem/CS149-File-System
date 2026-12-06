@@ -244,7 +244,8 @@ void listFiles(void)
 
 
 void Root(){
-
+    curDir = ROOT_DIR_SECTOR;
+    printf("moved to root.");
 }
 
 void openFile(const char name[], char mode) {
@@ -388,7 +389,6 @@ void writeFile(const char text[]){
         if (amountToWrite > available) {
             amountToWrite = available;
         }
-
         memcpy(&disk[sector].data.userdata[offset], &text[bytesWritten], amountToWrite);
 
         openInfo.pos += amountToWrite;
@@ -403,12 +403,41 @@ void writeFile(const char text[]){
     printf("wrote %d bytes in file.\n", bytesWritten);
 }
 
-void seekFile(){
+void seekFile(int pos){
+    short fileSize = disk[openInfo.dirSec].directory.dir[openInfo.dirIdx].size;
 
+    if (pos > fileSize) {
+        printf("Position is past the end of the file.\n");
+        return;
+    }
+
+    openInfo.pos = pos;
+    printf("File cursor moved to position %d.\n", pos);
 }
 
-void changeDir(){
+void changeDir(const char name[]){
+    if (strcmp(name, "..") == 0) {
+        if (disk[curDir].directory.back == -1) {
+            printf("Already in root directory.\n");
+        } else {
+            curDir = disk[curDir].directory.back;
+            printf("Moved to parent directory.\n");
+        }
+        return;
+    }
 
+    //looking for directory in the current director
+    for (int i = 0; i < ENTRIES_PER_DIR; i++) {
+        if (disk[curDir].directory.dir[i].type == 'D' &&
+            strcmp(disk[curDir].directory.dir[i].name, name) == 0) {
+
+            curDir = disk[curDir].directory.dir[i].link;
+            printf("Changed directory to '%s'.\n", name);
+            return;
+        }
+    }
+
+    printf("Directory '%s' was not found.\n", name);
 }
 
 
@@ -454,7 +483,7 @@ int main(int argc, char *argv[]) {
             //deleteFile();
         } else if (strcmp(userCommand, "ROOT") == 0){
             printf("Moving to root.\n");
-            //Root()
+            root();
         } else if (strcmp(userCommand, "OPEN") == 0){
             char mode;
             char fileName[9];
@@ -473,8 +502,13 @@ int main(int argc, char *argv[]) {
             printf("Writing to file...\n");
             //writeFile()
         } else if (strcmp(userCommand, "SEEK") == 0){
-            printf("Looking for file...\n");
-            //seekFile()
+            printf("moving position in file...\n");
+            int position;
+            if (sscanf(userInput, "%*s %d", &position) == 1) {
+                seekFile(position);
+            } else{
+                printf("incorrect use of SEEK");
+            }
         } else if (strcmp(userCommand, "DIR") == 0){
             printf("this does something yeah\n");
             //listFiles()
