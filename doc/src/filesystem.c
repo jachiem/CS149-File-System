@@ -115,7 +115,7 @@ static void initializeDisk(void)
 static int findFreeDirectoryEntry(void)
 {
     for (int i = 0; i < ENTRIES_PER_DIR; i++) {
-        if (disk[ROOT_DIR_SECTOR].directory.dir[i].type == 'F') {
+        if (disk[curDir].directory.dir[i].type == 'F') {
             return i;
         }
     }
@@ -174,16 +174,21 @@ void createFile(char type, const char name[])
         return;
     }
 
+    if (type == 'D') {
+        initDir(data_sector);
+    } else {
+        disk[data_sector].data.backf = 0;
+        disk[data_sector].data.frwdf = 0;
+        memset(disk[data_sector].data.userdata, 0, DATA_SIZE);
+    }
+
+
+
     disk[curDir].directory.dir[dir_index].type = type;
     strcpy(disk[curDir].directory.dir[dir_index].name, name);
     disk[curDir].directory.dir[dir_index].link = data_sector;
     disk[curDir].directory.dir[dir_index].size = 0;
-
-
-    disk[data_sector].data.backf = 0;
-    disk[data_sector].data.frwdf = 0;
-    memset(disk[data_sector].data.userdata, 0, DATA_SIZE);
-    disk[ROOT_DIR_SECTOR].directory.free--;
+    disk[curDir].directory.free--;
 
     printf("Created file '%s' in data sector %d.\n", name, data_sector);
 }
@@ -197,9 +202,21 @@ void deleteFile(const char name[])
         fprintf(stderr, "Error: file '%s' was not found.\n", name);
         return;
     }
-int sector = disk[curDir].directory.dir[dir_index].link;
+    int link = disk[curDir].directory.dir[dir_index].link;
+    
+    if (disk[curDir].directory.dir[dir_index].type == 'D' && disk[link].directory.free != 25) {
+        printf("Error: directory '%s' is not empty.\n", name);
+        return;
+    }
+
+    if (openInfo.isOpen && openInfo.dirSec == curDir && openInfo.dirIdx == dir_index) {
+        printf("Error: '%s' is open. CLOSE it first.\n", name);
+        return;
+    }
+
+    int sector = disk[curDir].directory.dir[dir_index].link;
     while (sector != 0) {
-        if (sector <= curDir || sector >= NUM_OF_SECTORS) {
+        if (sector <= 0 || sector >= NUM_OF_SECTORS) {
             fprintf(stderr, "Error: invalid data-sector link for '%s'.\n", name);
             break;
         }
@@ -229,9 +246,9 @@ void listFiles(void)
     printf("----  --------  ----  ------------\n");
 
     for (int i = 0; i < ENTRIES_PER_DIR; i++) {
-        if (disk[0].directory.dir[i].type != 'F') {
-            printf("%-4c  %-8s  %-4d  %d\n", disk[0].directory.dir[i].type, disk[0].directory.dir[i].name,
-                disk[0].directory.dir[i].size, disk[0].directory.dir[i].link);
+        if (disk[curDir].directory.dir[i].type != 'F') {
+            printf("%-4c  %-8s  %-4d  %d\n", disk[curDir].directory.dir[i].type, disk[curDir].directory.dir[i].name,
+                disk[curDir].directory.dir[i].size, disk[curDir].directory.dir[i].link);
             found = 1;
         }
     }
@@ -245,28 +262,37 @@ void listFiles(void)
 
 void Root(){
     curDir = ROOT_DIR_SECTOR;
-    printf("moved to root.");
+    printf("moved to root\n");
 }
 
 void openFile(const char name[], char mode) {
+    
     if (openInfo.isOpen) {
-        printf("a file is already open. close that one first.\n");
+        printf("A file is already open. CLOSE it first to open another\n")
         return;
     }
     int index = findDirectoryEntry(name);
+    
     if (index == -1) {
         printf("Error: file not found.\n");
         return;
     }
+
+    if (disk[curDir].directory.dir[index].type != 'U') {
+        printf("Error: '%s' is a directory.\n", name);
+        return;
+    }
+
     if (mode != 'I' && mode != 'O' && mode != 'U') {
         printf("mode must be I, O, or U.\n");
         return;
     }
     openInfo.isOpen = 1;
-    openInfo.dirSec = ROOT_DIR_SECTOR;
+    openInfo.dirSec = curDir;
     openInfo.dirIdx = index;
     openInfo.mode = mode;
-    openInfo.pos = 0;
+    openInfo.pos = (mode == 'O') ? disk[curDir].directory.dir[index].size : 0;
+
 
     printf("Opened file '%s'.\n", name);
 }
@@ -291,6 +317,11 @@ void readFile(int amount){
     if (!openInfo.isOpen) {
         printf("No file is open...\n");
         return;
+    }
+
+    if (openInfo.mode == 'O'){
+        printf("file is write only!\n");
+        return; 
     }
 
     int dirIndex = openInfo.dirIdx;
@@ -398,6 +429,17 @@ void writeFile(const char text[]){
 }
 
 void seekFile(int pos){
+    
+    if (!openInfo.isOpen) { 
+        printf("No file is open...\n"); 
+        return; 
+    }
+
+    if (pos < 0) { 
+        printf("Position can't be negative.\n"); 
+        return; 
+    }
+
     short fileSize = disk[openInfo.dirSec].directory.dir[openInfo.dirIdx].size;
 
     if (pos > fileSize) {
@@ -447,7 +489,7 @@ int main(int argc, char *argv[]) {
 
     printf("Enter an input to use our file system! It is case sensitive.\nFor info on commands, type INFO and enter. To exit, type EXIT and enter.\n");
     
-    char userInput[510]; // to store input that is not the commands. since data max is 504... 510 should be enough?
+    char userInput[520]; // to store input that is not the commands. since data max is 504... 520 should be enough to be safe
     char userCommand[20];
 
     while(1){
@@ -514,12 +556,23 @@ int main(int argc, char *argv[]) {
             }
         } else if (strcmp(userCommand, "WRITE") == 0){
             printf("Writing to file...\n");
-            char text[505];
-            if (sscanf(userInput, "%19s %504[^\n]", userCommand, text) == 2) {
-                writeFile(text);
+            int n;
+            char *p = userInput + 5;            // skip "WRITE"
+            char *end;
+            while (*p == ' ') p++;
+            n = (int)strtol(p, &end, 10);
+            if (end == p || *end != ' ' || n <= 0) {
+                printf("to use: WRITE <count> <data>\n");
+            } else if ((int)strlen(end + 1) < n) {
+                printf("Error: fewer than %d bytes given.\n", n);
             } else {
-                printf("Usage: WRITE <text>\n");
+                char text[505];
+                if (n > 504) n = 504;
+                memcpy(text, end + 1, n);
+                text[n] = '\0';
+                writeFile(text);
             }
+
         } else if (strcmp(userCommand, "SEEK") == 0){
             int position;
             if (sscanf(userInput, "%*s %d", &position) == 1) {
