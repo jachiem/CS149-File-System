@@ -268,7 +268,7 @@ void Root(){
 void openFile(const char name[], char mode) {
     
     if (openInfo.isOpen) {
-        printf("A file is already open. CLOSE it first to open another\n")
+        printf("A file is already open. CLOSE it first to open another\n"); 
         return;
     }
     int index = findDirectoryEntry(name);
