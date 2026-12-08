@@ -158,7 +158,7 @@ void createFile(char type, const char name[])
         return;
     }
     if (findDirectoryEntry(name) != -1) {
-        fprintf(stderr, "Error: file '%s' already exists.\n", name);
+        fprintf(stderr, "Error: file or directory '%s' already exists.\n", name);
         return;
     }
 
@@ -452,15 +452,7 @@ void seekFile(int pos){
 }
 
 void changeDir(const char name[]){
-    if (strcmp(name, "..") == 0) {
-        if (disk[curDir].directory.back == -1) {
-            printf("Already in root directory.\n");
-        } else {
-            curDir = disk[curDir].directory.back;
-            printf("Moved to parent directory.\n");
-        }
-        return;
-    }
+    
 
     //looking for directory in the current director
     for (int i = 0; i < ENTRIES_PER_DIR; i++) {
@@ -505,16 +497,23 @@ int main(int argc, char *argv[]) {
         if (strcmp(userCommand, "INFO") == 0){
             printf("Commands are:\n");
             printf("  CREATE U <filename> - creates an empty regular file and adds its entry to the current directory.\n");
-            printf("  CREATE D <filename> - allocates and initializes a directory sector and adds an entry of type D to the current directory.\n");
+            printf("  CREATE D <dirname> - allocates and initializes a directory sector and adds an entry of type D to the current directory.\n");
             printf("  DELETE <filename> - deletes file in directory");
             printf("  OPEN <mode> <filename> - mode can be I (read only), O (write only) or U(both)");
             printf("  DIR - displays the names and types of all occupied entries in the current directory and the sizes of regular files. If the directory occupies more than one sector, display entries from all linked directory sectors.");
-            // will add more stuff later
+            printf("  WRITE <count> <data> - writes an inputted amount of bytes into the current opened file at where the position of the cursor is.");
+            printf("  READ <count> - reads an inputted amount of bytes from the current position of the cursor of the opened file.");
+            printf("  SEEK <position> - moves the cursor to an inputted position in the file. All files start at 0.");
+            printf("  CLOSE - closes current opened file.");
+            printf("  CD <directory> - moves into a directory inside the current directory.");
+            printf("  ROOT - returns to the root directory.");
+            printf("  EXIT - exits the program.");
+
         } else if (strcmp(userCommand, "EXIT") == 0){
             destroyList();
             break;
         } else if (strcmp(userCommand, "CREATE") == 0){
-            printf("Creating file...\n");
+            printf("Creating file or directory...\n");
             char mode;
             char fileName[9];
             if (sscanf(userInput, "%19s %c %8s", userCommand, &mode, fileName) == 3) {
