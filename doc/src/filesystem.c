@@ -284,7 +284,7 @@ void openFile(const char name[], char mode) {
     }
 
     if (mode != 'I' && mode != 'O' && mode != 'U') {
-        printf("mode must be I, O, or U.\n");
+        printf("mode must be I, O, or U.\n"); // read, write or both
         return;
     }
     openInfo.isOpen = 1;
@@ -498,16 +498,16 @@ int main(int argc, char *argv[]) {
             printf("Commands are:\n");
             printf("  CREATE U <filename> - creates an empty regular file and adds its entry to the current directory.\n");
             printf("  CREATE D <dirname> - allocates and initializes a directory sector and adds an entry of type D to the current directory.\n");
-            printf("  DELETE <filename> - deletes file in directory");
-            printf("  OPEN <mode> <filename> - mode can be I (read only), O (write only) or U(both)");
-            printf("  DIR - displays the names and types of all occupied entries in the current directory and the sizes of regular files. If the directory occupies more than one sector, display entries from all linked directory sectors.");
-            printf("  WRITE <count> <data> - writes an inputted amount of bytes into the current opened file at where the position of the cursor is.");
-            printf("  READ <count> - reads an inputted amount of bytes from the current position of the cursor of the opened file.");
-            printf("  SEEK <position> - moves the cursor to an inputted position in the file. All files start at 0.");
-            printf("  CLOSE - closes current opened file.");
-            printf("  CD <directory> - moves into a directory inside the current directory.");
-            printf("  ROOT - returns to the root directory.");
-            printf("  EXIT - exits the program.");
+            printf("  DELETE <filename> - deletes file in directory\n");
+            printf("  OPEN <mode> <filename> - mode can be I (read only), O (write only) or U(both)\n");
+            printf("  DIR - displays the names and types of all occupied entries in the current directory and the sizes of regular files.\n");
+            printf("  WRITE <count> <data> - writes an inputted amount of bytes into the current opened file at where the position of the cursor is.\n");
+            printf("  READ <count> - reads an inputted amount of bytes from the current position of the cursor of the opened file.\n");
+            printf("  SEEK <position> - moves the cursor to an inputted position in the file. All files start at 0.\n");
+            printf("  CLOSE - closes current opened file.\n");
+            printf("  CD <directory> - moves into a directory inside the current directory.\n");
+            printf("  ROOT - returns to the root directory. \n");
+            printf("  EXIT - exits the program. \n");
 
         } else if (strcmp(userCommand, "EXIT") == 0){
             destroyList();
